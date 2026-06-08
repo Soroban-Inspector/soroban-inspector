@@ -1,0 +1,88 @@
+name: 'soroban-inspector'
+description: 'Diff two Soroban contract WASMs and fail CI on breaking upgrades'
+author: 'soroban-inspector contributors'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  old-wasm:
+    description: 'Path to the currently deployed contract WASM'
+    required: true
+  new-wasm:
+    description: 'Path to the proposed upgrade contract WASM'
+    required: true
+  format:
+    description: 'Output format: text or json'
+    required: false
+    default: 'text'
+  strict:
+    description: 'Treat REVIEW-level issues as BREAKING (stricter gate)'
+    required: false
+    default: 'false'
+  fail-on-breaking:
+    description: 'Exit with non-zero code if risk is BREAKING (or REVIEW in strict mode)'
+    required: false
+    default: 'true'
+  version:
+    description: 'soroban-inspector version to install (default: latest)'
+    required: false
+    default: 'latest'
+
+outputs:
+  risk:
+    description: 'Upgrade risk level: SAFE, REVIEW, or BREAKING'
+    value: ${{ steps.inspect.outputs.risk }}
+  json:
+    description: 'Full diff result as JSON (only set when format is json)'
+    value: ${{ steps.inspect.outputs.json }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install soroban-inspector
+      shell: bash
+      run: |
+        if [ "${{ inputs.version }}" = "latest" ]; then
+          cargo install soroban-inspector
+        else
+          cargo install soroban-inspector --version "${{ inputs.version }}"
+        fi
+
+    - name: Run soroban-inspector diff
+      id: inspect
+      shell: bash
+      run: |
+        STRICT_FLAG=""
+        if [ "${{ inputs.strict }}" = "true" ]; then
+          STRICT_FLAG="--strict"
+        fi
+
+        EXIT_CODE_FLAG=""
+        if [ "${{ inputs.fail-on-breaking }}" = "true" ]; then
+          EXIT_CODE_FLAG="--exit-code"
+        fi
+
+        if [ "${{ inputs.format }}" = "json" ]; then
+          JSON_OUT=$(soroban-inspector $EXIT_CODE_FLAG $STRICT_FLAG diff \
+            --old "${{ inputs.old-wasm }}" \
+            --new "${{ inputs.new-wasm }}" \
+            --format json)
+          echo "$JSON_OUT"
+          RISK=$(echo "$JSON_OUT" | python3 -c "import sys,json; print(json.load(sys.stdin)['risk'])")
+          echo "risk=$RISK" >> "$GITHUB_OUTPUT"
+          echo "json=$JSON_OUT" >> "$GITHUB_OUTPUT"
+        else
+          soroban-inspector $EXIT_CODE_FLAG $STRICT_FLAG diff \
+            --old "${{ inputs.old-wasm }}" \
+            --new "${{ inputs.new-wasm }}" \
+            --format text
+          # Re-run as JSON to extract risk for output
+          JSON_OUT=$(soroban-inspector diff \
+            --old "${{ inputs.old-wasm }}" \
+            --new "${{ inputs.new-wasm }}" \
+            --format json 2>/dev/null || echo '{"risk":"BREAKING"}')
+          RISK=$(echo "$JSON_OUT" | python3 -c "import sys,json; print(json.load(sys.stdin)['risk'])")
+          echo "risk=$RISK" >> "$GITHUB_OUTPUT"
+        fi
