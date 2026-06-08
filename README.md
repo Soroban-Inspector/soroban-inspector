@@ -46,7 +46,7 @@ cargo install soroban-inspector
 Or build from source:
 
 ```bash
-git clone https://github.com/your-username/soroban-inspector
+git clone https://github.com/Soroban-Inspector/soroban-inspector
 cd soroban-inspector
 cargo build --release
 # binary at: ./target/release/soroban-inspector
@@ -125,7 +125,7 @@ Outputs the full ABI: functions, types, events, storage tiers in use, and detect
 
 ```yaml
 - name: soroban-inspector
-  uses: your-username/soroban-inspector@v1
+  uses: Soroban-Inspector/soroban-inspector@v1
   with:
     old-wasm: ./deployed/contract.wasm
     new-wasm: ./target/wasm32-unknown-unknown/release/contract.wasm
